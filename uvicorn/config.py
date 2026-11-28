@@ -191,6 +191,21 @@ def _normalize_dirs(dirs: list[str] | str | None) -> list[str]:
     return list(set(dirs))
 
 
+def _factory_probe_type_error_should_propagate(app: Any, exc: TypeError) -> bool:
+    tb = exc.__traceback__
+    depth = 0
+    while tb is not None:
+        depth += 1
+        tb = tb.tb_next
+    if depth > 1:
+        return True
+    try:
+        inspect.signature(app).bind()
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
 class Config:
     def __init__(
         self,
@@ -513,6 +528,9 @@ class Config:
             self.loaded_app = self.loaded_app()
         except TypeError as exc:
             if self.factory:
+                logger.error("Error loading ASGI app factory: %s", exc)
+                sys.exit(STARTUP_FAILURE)
+            if _factory_probe_type_error_should_propagate(self.loaded_app, exc):
                 logger.error("Error loading ASGI app factory: %s", exc)
                 sys.exit(STARTUP_FAILURE)
         else:

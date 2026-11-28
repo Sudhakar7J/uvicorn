@@ -259,6 +259,36 @@ def test_app_factory(caplog: pytest.LogCaptureFixture) -> None:
         config.load()
 
 
+def test_app_factory_internal_type_error(caplog: pytest.LogCaptureFixture) -> None:
+    def create_app() -> ASGIApplication:
+        raise TypeError("internal error")
+
+    config = Config(app=create_app, proxy_headers=False)
+    with pytest.raises(SystemExit):
+        config.load()
+    error_messages = [record.message for record in caplog.records if record.name == "uvicorn.error"]
+    assert any("Error loading ASGI app factory" in message for message in error_messages)
+
+    caplog.clear()
+    config = Config(app=create_app, factory=True)
+    with pytest.raises(SystemExit):
+        config.load()
+    error_messages = [record.message for record in caplog.records if record.name == "uvicorn.error"]
+    assert any("Error loading ASGI app factory" in message for message in error_messages)
+
+
+def test_app_factory_internal_type_error_from_class(caplog: pytest.LogCaptureFixture) -> None:
+    class App:
+        def __init__(self) -> None:
+            raise TypeError("internal error")
+
+    config = Config(app=App, proxy_headers=False)
+    with pytest.raises(SystemExit):
+        config.load()
+    error_messages = [record.message for record in caplog.records if record.name == "uvicorn.error"]
+    assert any("Error loading ASGI app factory" in message for message in error_messages)
+
+
 def test_concrete_http_class() -> None:
     config = Config(app=asgi_app, http=H11Protocol)
     config.load()
